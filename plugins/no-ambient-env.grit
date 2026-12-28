@@ -1,0 +1,30 @@
+// ARC-TOP-6 — configuration is validated at boot and read through a typed
+// service.
+//
+// `process.env` in application code is a value nobody validated, whose absence
+// is discovered at the moment it is needed rather than at startup — and whose
+// shape nothing guarantees. Importing `env` from `node:process` is the same
+// read under another name, and is caught too.
+//
+// The end-to-end harness is spared, by its exact paths: the `src/e2e/` folder
+// and the two files Vitest loads from the package root (`PRJ-9`),
+// `vitest.e2e.setup.ts` and `vitest.e2e.global.ts`. They run before the
+// application exists — they pick the database the app under test will boot
+// against and hand it to the seed and to every worker — so there is no typed
+// service yet to read from; they are not application code. Any other name
+// (an old `e2e.setup.ts`, a `vitest.setup.ts`) is judged.
+//
+// Matched with `contains` rather than as a member expression: Grit does not
+// bind `process.env.$key` here. Verified against fixtures/{fail,pass}/no-ambient-env/.
+$node where {
+  or {
+    $node <: contains `process.env`,
+    $node <: r"import\s*\{[^}]*\benv\b[^}]*\}\s*from\s*['\"](?:node:)?process['\"]"
+  },
+  not $filename <: r"(?:.*[/\\])?src[/\\]e2e[/\\][^/\\]+\.ts",
+  not $filename <: r"(?:.*[/\\])?vitest\.e2e\.(?:setup|global)\.ts",
+  register_diagnostic(
+    span = $node,
+    message = "ARC-TOP-6: read configuration from the validated typed service, never from process.env."
+  )
+}

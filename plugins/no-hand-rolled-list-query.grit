@@ -1,0 +1,70 @@
+// REP-L1 / SCH-L3 — a list's pagination and sorting are declared by
+// `@turystack/query-dsl`, never rebuilt in a request schema.
+//
+// `page: z.coerce.number()` — or a string `.transform(Number)`, or a
+// `z.preprocess` — turns a blank param into 0 and accepts `1e1`, `0x10` and
+// `2.5`; a hand-written `sort`/`order` pair accepts a column the endpoint never
+// declared and has no tie-breaker. Either one is a second definition of what
+// `PaginationSchema()` and `SortSchema()` already state, and the SDK, the codec
+// and `findPage` stop agreeing with this endpoint.
+//
+// Read in every object-schema form: `z.object`, `z.strictObject`,
+// `z.looseObject` and `.extend({...})`.
+//
+// Sorting is only a list's when the object is a list's: it also declares a
+// pagination key, it is the `query` of a `createRequestSchema`, or it is bound
+// to a name that says query (`listOrdersQuery`, `…QueryParams`, `…Search`,
+// `…Filters`). A body field `direction: z.enum(['asc','desc'])` — moving a step
+// up or down — is none of those, and is not reported.
+//
+// Matched on the object literal by regex: Grit does not bind an object
+// property as a snippet here. The alternations are non-capturing because a
+// capture group binds a variable and the pattern stops matching. `any`, not
+// `or`: one object can carry both defects, and `or` stops at the first; each
+// branch reports on its own span because Biome folds two diagnostics that share
+// one.
+any {
+  `$receiver.$ctor($shape)` where {
+    $ctor <: or { `object`, `strictObject`, `looseObject`, `extend` },
+    $shape <: r"[\s\S]*\b(?:page|limit|offset|per_page|page_size|pageSize|perPage)\s*:\s*z\s*\.\s*(?:coerce\s*\.\s*number|preprocess\s*\(|string\s*\(\s*\)[^,]*?\.\s*transform\s*\()[\s\S]*",
+    register_diagnostic(
+      span = $shape,
+      message = "REP-L1: page and limit come from `PaginationSchema()` in `@turystack/query-dsl`, inside `QuerySchema({...})`. `z.coerce.number()` (or a string transformed to a number) turns a blank param into 0 and accepts `1e1`."
+    )
+  },
+  `$receiver.$ctor($shape)` where {
+    $ctor <: or { `object`, `strictObject`, `looseObject`, `extend` },
+    $shape <: r"[\s\S]*\b(?:page|limit|offset|cursor|per_page|page_size|pageSize|perPage)\s*:[\s\S]*",
+    $shape <: or {
+      r"[\s\S]*\b(?:sort|sort_by|sortBy|order_by|orderBy)\s*:\s*z\s*\.\s*(?:string|enum|array|union|literal)\b[\s\S]*",
+      r"[\s\S]*\b(?:order|sort_order|sortOrder|direction|sort_direction)\s*:\s*z\s*\.[^,\n]*['\x22](?:asc|desc|ASC|DESC)['\x22][\s\S]*"
+    },
+    register_diagnostic(
+      span = $ctor,
+      message = "REP-L1: sorting comes from `SortSchema(fields)` in `@turystack/query-dsl`. A hand-written sort/order pair accepts undeclared columns and sorts without a tie-breaker."
+    )
+  },
+  `createRequestSchema($arg)` where {
+    $arg <: or {
+      r"[\s\S]*\bquery\s*:\s*(?:z\s*\.\s*(?:object|strictObject|looseObject)|[\w$.]+\s*\.\s*extend)\s*\(\s*\{(?:[^{}]|\{[^{}]*\})*?\b(?:sort|sort_by|sortBy|order_by|orderBy)\s*:\s*z\s*\.\s*(?:string|enum|array|union|literal)\b[\s\S]*",
+      r"[\s\S]*\bquery\s*:\s*(?:z\s*\.\s*(?:object|strictObject|looseObject)|[\w$.]+\s*\.\s*extend)\s*\(\s*\{(?:[^{}]|\{[^{}]*\})*?\b(?:order|sort_order|sortOrder|direction|sort_direction)\s*:\s*z\s*\.[^,\n]*['\x22](?:asc|desc|ASC|DESC)['\x22][\s\S]*"
+    },
+    not $arg <: r"[\s\S]*\bquery\s*:\s*(?:z\s*\.\s*(?:object|strictObject|looseObject)|[\w$.]+\s*\.\s*extend)\s*\(\s*\{(?:[^{}]|\{[^{}]*\})*?\b(?:page|limit|offset|cursor|per_page|page_size|pageSize|perPage)\s*:[\s\S]*",
+    register_diagnostic(
+      span = $arg,
+      message = "REP-L1: sorting comes from `SortSchema(fields)` in `@turystack/query-dsl`. A hand-written sort/order pair accepts undeclared columns and sorts without a tie-breaker."
+    )
+  },
+  `const $name = $value` where {
+    $name <: r"[\w$]*(?:Query|QueryParams|Search|ListParams|Filters?)(?:Schema)?",
+    $value <: or {
+      r"[\s\S]*\b(?:sort|sort_by|sortBy|order_by|orderBy)\s*:\s*z\s*\.\s*(?:string|enum|array|union|literal)\b[\s\S]*",
+      r"[\s\S]*\b(?:order|sort_order|sortOrder|direction|sort_direction)\s*:\s*z\s*\.[^,\n]*['\x22](?:asc|desc|ASC|DESC)['\x22][\s\S]*"
+    },
+    not $value <: r"[\s\S]*\b(?:page|limit|offset|cursor|per_page|page_size|pageSize|perPage)\s*:[\s\S]*",
+    register_diagnostic(
+      span = $name,
+      message = "REP-L1: sorting comes from `SortSchema(fields)` in `@turystack/query-dsl`. A hand-written sort/order pair accepts undeclared columns and sorts without a tie-breaker."
+    )
+  }
+}

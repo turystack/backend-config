@@ -1,0 +1,58 @@
+{
+	"license": "MIT",
+	"name": "@turystack/backend-config",
+	"description": "Shared biome + TypeScript config for turystack APIs and handlers.",
+	"private": false,
+	"version": "1.7.0",
+	"packageManager": "pnpm@10.12.3",
+	"sideEffects": false,
+	"exports": {
+		"./biome": "./biome.json",
+		"./tsconfig.api": "./tsconfig.api.json",
+		"./tsconfig.api.json": "./tsconfig.api.json",
+		"./tsconfig.handler": "./tsconfig.handler.json",
+		"./tsconfig.handler.json": "./tsconfig.handler.json",
+		"./vitest": {
+			"types": "./vitest.base.d.ts",
+			"default": "./vitest.base.js"
+		}
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"engines": {
+		"node": ">=20"
+	},
+	"files": [
+		"biome.json",
+		"plugins",
+		"tsconfig.api.json",
+		"tsconfig.handler.json",
+		"vitest.base.d.ts",
+		"vitest.base.js"
+	],
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/turystack/backend-config.git"
+	},
+	"scripts": {
+		"check:baseline": "node scripts/check-baseline.mjs",
+		"check:fixtures": "node scripts/check-fixtures.mjs"
+	},
+	"dependencies": {
+		"@turystack/config": "^1.2.0"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.5.4"
+	},
+	"turystack": {
+		"catalog": {
+			"level": "always",
+			"area": "Project, deploy and quality",
+			"purpose": "Format, lint, types and test setup of the API",
+			"useWhen": "Every API, worker and domain",
+			"instead": "A rule of the project over the shared ones",
+			"requires": "Nothing"
+		}
+	}
+}

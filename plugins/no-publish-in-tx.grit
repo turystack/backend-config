@@ -1,0 +1,84 @@
+// ARC-CON-5 — inside a transaction, a side effect leaves only through the
+// outbox.
+//
+// `publisherService.publish` inside a `@Transactional()` method is the pattern:
+// the publisher writes the event to the outbox in the same transaction and
+// sends it after the outermost commit, so a rollback sends nothing. What this
+// rule catches is a transport that goes around it — a raw bus, queue or topic
+// client, an in-process emitter or event bus (a CQRS `eventBus.publish` runs its
+// handlers at once), an e-mail delivered inline, an HTTP call. Each leaves at
+// once: a rollback leaves the effect done for a write that does not exist, and
+// a retry does it again.
+//
+// The publisher's `publish` (`publisherService.publish`, `this.publisher.publish`)
+// and `notificationService.send`, which publishes an event
+// (`@turystack/nestjs-notifications`), are never matched: the
+// only `publish` branches are an AWS SDK v2 `.promise()` and a receiver named
+// `…Bus`.
+//
+// Two scopes. A `@Transactional` method — with or without parentheses — is
+// matched as the Biome node `JsMethodClassMember` whose modifiers hold the
+// decorator. A `$runner.transaction($callback)` callback is matched too, without
+// the HTTP branches: an HTTP call there is `no-external-call-in-tx` (ARC-CON-3),
+// and one call gets one diagnostic. A call nested in a closure inside either
+// scope (a `setTimeout` arrow) is still matched: it runs from the transaction.
+// Verified against fixtures/{fail,pass}/no-publish-in-tx.ts.
+or {
+  `$client.send(new $command($...))` where {
+    $command <: r"(?:PutEvents|SendMessage|SendMessageBatch|Publish|PublishBatch|SendEmail|SendRawEmail|SendTemplatedEmail|SendBulkEmail|SendBulkTemplatedEmail|StartExecution|Invoke|PutRecord|PutRecords)Command"
+  },
+  `$client.$transport($...)` where {
+    $transport <: or {
+      `sendMessage`,
+      `sendMessageBatch`,
+      `putEvents`,
+      `sendEmail`,
+      `sendRawEmail`,
+      `sendTemplatedEmail`,
+      `sendMail`
+    }
+  },
+  `$client.publish($...).promise()`,
+  `$emitter.$emit($...)` where {
+    $emitter <: r"(?:.*\.)?\w*(?:[eE]ventEmitter|[eE]mitter|[eE]ventBus|[bB]us)",
+    $emit <: or { `emit`, `emitAsync`, `dispatch` }
+  },
+  `$bus.$publish($...)` where {
+    $bus <: r"(?:.*\.)?\w*(?:[eE]ventBus|[bB]us)",
+    $publish <: or { `publish`, `publishAll` }
+  },
+  `$email.send($...)` where { $email <: r"(?:.*\.)?\w*(?:[mM]ailService|[mM]ailer|[mM]essagingService)" },
+  `fetch($...)`,
+  `axios($...)`,
+  `axios.$verb($...)`,
+  `$http.$verb($...)` where {
+    $http <: r"(?:.*\.)?(?:\w*(?:[hH]ttpService|[hH]ttpClient)|http)(?:\.axiosRef)?",
+    $verb <: or { `get`, `post`, `put`, `patch`, `delete`, `head`, `options`, `request` }
+  }
+} as $call where {
+  or {
+    and {
+      $call <: within `$runner.transaction($callback)`,
+      $call <: not or {
+        `fetch($...)`,
+        `axios($...)`,
+        `axios.$verb($...)`,
+        `$client.request($...)`,
+        `$http.$verb($...)` where {
+          $http <: r"(?:.*\.)?(?:\w*(?:[hH]ttpService|[hH]ttpClient)|http)(?:\.axiosRef)?",
+          $verb <: or { `get`, `post`, `put`, `patch`, `delete`, `head`, `options` }
+        }
+      }
+    },
+    and {
+      $call <: not within `$runner.transaction($callback)`,
+      $call <: within JsMethodClassMember(modifiers=$modifiers) where {
+        $modifiers <: contains or { `@Transactional($_)`, `@Transactional` }
+      }
+    }
+  },
+  register_diagnostic(
+    span = $call,
+    message = "ARC-CON-5: this sends from inside the transaction and bypasses the outbox — a rollback leaves the effect done for a write that does not exist. Publish an event with the publisher (`publisherService.publish`), which writes the outbox in the same transaction and sends after the commit; the effect runs in its handler."
+  )
+}

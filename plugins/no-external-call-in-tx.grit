@@ -1,0 +1,43 @@
+// ARC-CON-3 — a transaction holds locks. An HTTP call inside one holds them for
+// as long as the other side takes to answer, which on a bad day is the timeout.
+// The provider's slowness becomes the database's outage.
+//
+// Inside a `$runner.transaction($callback)` callback this rule owns HTTP:
+// `fetch`, `axios`, a client's `request`, and the verbs of a Nest `HttpService`,
+// an `HttpClient`, its `axiosRef` or a receiver named `http`. Each call gets one
+// diagnostic. `no-publish-in-tx` (ARC-CON-5) leaves these calls to this rule
+// inside a callback, so the same call is never reported twice.
+//
+// A port is the provider behind a name: `this.paymentGatewayPort.charge(…)` is
+// that same call, inside a callback and inside a `@Transactional()` method —
+// with or without parentheses. In the method, plain HTTP belongs to
+// `no-publish-in-tx`. What the method hands to `onAfterCommit(…)` runs once the
+// transaction is closed, and is left alone. Only one file is read: a use-case
+// that calls the port, called by a transactional method of another file, is not
+// seen here. Verified against fixtures/{fail,pass}/no-external-call-in-tx.ts.
+or {
+  `fetch($...)`,
+  `axios($...)`,
+  `axios.$verb($...)`,
+  `$client.request($...)`,
+  `$http.$verb($...)` where {
+    $http <: r"(?:.*\.)?(?:\w*(?:[hH]ttpService|[hH]ttpClient)|http)(?:\.axiosRef)?",
+    $verb <: or { `get`, `post`, `put`, `patch`, `delete`, `head`, `options` }
+  },
+  `$port.$operation($...)` where { $port <: r"this\.(?:\w+Port|port)" }
+} as $call where {
+  or {
+    $call <: within `$runner.transaction($callback)`,
+    and {
+      $call <: `$port.$operation($...)` where { $port <: r"this\.(?:\w+Port|port)" },
+      $call <: within JsMethodClassMember(modifiers=$modifiers) where {
+        $modifiers <: contains or { `@Transactional($_)`, `@Transactional` }
+      }
+    }
+  },
+  $call <: not within `onAfterCommit($deferred)`,
+  register_diagnostic(
+    span = $call,
+    message = "ARC-CON-3: no external call inside a transaction — the remote side's latency becomes lock duration. Call before, or after the commit."
+  )
+}

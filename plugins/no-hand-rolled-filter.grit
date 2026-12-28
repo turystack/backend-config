@@ -1,0 +1,38 @@
+// REP-L1 — a filter assembled as a string is a filter no type checks, no
+// schema constrains and no reader can audit for injection. Filters, sorting and
+// pagination go through `@turystack/query-dsl`, which produces the same shape
+// from the same declaration every time.
+//
+// `sql.raw` is the real injection path: Drizzle's `sql` tag parameterizes
+// every `${value}`, and `sql.raw` turns that off — whatever the string holds
+// is SQL. So an interpolated or concatenated `sql.raw` is reported anywhere,
+// and any `sql.raw` handed straight to a `where`/`having` is reported too. A
+// constant `sql.raw('select 1')` outside a condition is left alone.
+//
+// `any`, not `or`: each branch reports on its own node.
+any {
+  `$builder.$method($condition)` where {
+    $method <: or { `where`, `andWhere`, `orWhere`, `having`, `whereRaw` },
+    $condition <: or { r"^['\"].*", r"^`.*" },
+    register_diagnostic(
+      span = $condition,
+      message = "REP-L1: build filters with `@turystack/query-dsl`. A string condition is untyped and unauditable."
+    )
+  },
+  `$builder.$method($condition)` where {
+    $method <: or { `where`, `andWhere`, `orWhere`, `having`, `whereRaw` },
+    $condition <: `sql.raw($inner)`,
+    not $inner <: or { r"^`[\s\S]*\$\{[\s\S]*", r"[\s\S]*['\x22`]\s*\+[\s\S]*", r"[\s\S]*\+\s*['\x22`][\s\S]*" },
+    register_diagnostic(
+      span = $condition,
+      message = "REP-L1: a raw SQL condition skips parameter binding. Filter with `findPage` over `@turystack/query-dsl` values, or the `sql` tag, never `sql.raw`."
+    )
+  },
+  `sql.raw($text)` where {
+    $text <: or { r"^`[\s\S]*\$\{[\s\S]*", r"[\s\S]*['\x22`]\s*\+[\s\S]*", r"[\s\S]*\+\s*['\x22`][\s\S]*" },
+    register_diagnostic(
+      span = $text,
+      message = "REP-L1: `sql.raw` with an interpolated value is SQL injection. Use the `sql` tag, which binds `${value}` as a parameter, or `findPage` over `@turystack/query-dsl`."
+    )
+  }
+}
