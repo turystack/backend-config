@@ -274,6 +274,7 @@
 		{
 			"includes": [
 				"**/*.schema.ts",
+				"**/src/schema/**",
 				"**/*.schemas.ts",
 				"**/*.contract.ts",
 				"**/*.wire.ts",
