@@ -2,7 +2,10 @@
 // built with `.pick`/`.extend`. Written by hand it stops being a
 // projection: the canonical schema tightens a field and the transport keeps
 // accepting the old one.
-$node where {
+or {
+  TsTypeAliasDeclaration(),
+  TsInterfaceDeclaration()
+} as $node where {
   $node <: or {
     r"type\s+\w*(?:Request|Response|Dto|DTO)\s*=\s*\{[\s\S]*\}",
     r"interface\s+\w*(?:Request|Response|Dto|DTO)\s*\{[\s\S]*\}"

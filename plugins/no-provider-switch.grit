@@ -6,7 +6,7 @@
 //
 // Matched by regex on the node: Grit does not bind `switch ($subject) { $cases }`
 // here. Verified against fixtures/{fail,pass}/no-provider-switch.ts.
-$node where {
+JsSwitchStatement() as $node where {
   $node <: r"switch *\([^)]*[Pp]rovider[^)]*\)[\s\S]*",
   register_diagnostic(
     span = $node,

@@ -16,11 +16,12 @@
 //
 // Matched with `contains` rather than as a member expression: Grit does not
 // bind `process.env.$key` here. Verified against fixtures/{fail,pass}/no-ambient-env/.
-$node where {
-  or {
-    $node <: contains `process.env`,
-    $node <: r"import\s*\{[^}]*\benv\b[^}]*\}\s*from\s*['\"](?:node:)?process['\"]"
-  },
+or {
+  `process.env`,
+  JsImport() as $import where {
+    $import <: r"import\s*\{[^}]*\benv\b[^}]*\}\s*from\s*['\"](?:node:)?process['\"];?"
+  }
+} as $node where {
   not $filename <: r"(?:.*[/\\])?src[/\\]e2e[/\\][^/\\]+\.ts",
   not $filename <: r"(?:.*[/\\])?vitest\.e2e\.(?:setup|global)\.ts",
   register_diagnostic(

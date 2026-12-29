@@ -6,7 +6,7 @@
 //
 // Matched by regex: Grit does not bind a decorator with an empty argument list
 // as a pattern. Verified against fixtures/{fail,pass}/breaker-named.ts.
-$node where {
+JsDecorator() as $node where {
   $node <: r"@CircuitBreaker\(\)",
   register_diagnostic(
     span = $node,

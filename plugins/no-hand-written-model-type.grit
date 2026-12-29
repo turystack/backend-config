@@ -4,7 +4,7 @@
 //
 // Type alias bodies do not bind through a snippet, so the node is matched by
 // regex: a `type X = { … }` whose name reads like a model.
-$node where {
+TsTypeAliasDeclaration() as $node where {
   $node <: r"type\s+\w*(?:Model|Entity|Record|Row)\s*=\s*\{[\s\S]*\}",
   register_diagnostic(
     span = $node,
